@@ -1,0 +1,121 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Draw tracker · Powerball &amp; Idaho Pick 3</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4f6;color:#132d3b;font:14px -apple-system,BlinkMacSystemFont,Arial,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1200px;margin:auto;padding:30px 22px}header,.line,.picks,nav{display:flex;align-items:center;gap:10px}header,.line{justify-content:space-between;flex-wrap:wrap}h1,h2,p{margin:0}h1{font-size:32px;letter-spacing:-1px}h2{font-size:19px;letter-spacing:-.4px}
+p,small{font-size:13px;line-height:1.6;color:#536779}p{margin-top:6px}a{color:#166862;text-decoration:none;font-weight:600}a:hover{text-decoration:underline}
+nav{background:#e1e8ec;border-radius:12px;padding:4px;gap:2px}button{border:none;border-radius:9px;color:#3c5565;background:transparent;cursor:pointer;padding:10px 16px;font:inherit;font-weight:600}button[aria-pressed=true]{background:white;color:#103543;box-shadow:0 1px 4px #142c4420}
+section{background:white;border:1px solid #dfe7ea;border-radius:18px;overflow:hidden;margin:18px 0}
+.head{background:#16384a;color:white;padding:18px 22px}.g1{background:#19544e}.g2{background:#383e65}
+.head a,.head small{color:#d8eeee}.head strong{font-size:19px;letter-spacing:1px}.head small{display:block;margin-bottom:4px}
+.meta{padding:12px 22px;background:#f7fafb}.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}
+th,td{padding:12px 16px;border-top:1px solid #ebeff2}th{font-size:12px;color:#536779}td:first-child{font-weight:650}
+.picks{gap:5px}.picks b{display:grid;place-items:center;width:31px;height:31px;border-radius:50%;background:#edf3f7;border:1px solid #d5e1e9}.picks b.red{color:white;background:#bb2644;border-color:#bb2644;margin-left:4px}.picks b.digit{border-radius:8px;background:#ecf6f3}
+.dot{display:inline-block;border-radius:50%;width:9px;height:9px;margin-right:7px}
+.time{font-size:13px;line-height:1.6}.muted{color:#647888}footer{padding:0 4px 14px}
+@media(max-width:760px){main{padding:16px 9px}th,td{padding:10px 8px}.head,.meta{padding:13px}td:first-child,th:first-child{position:sticky;left:0;background:white}.head strong{font-size:16px}.picks b{width:26px;height:26px}}
+.trends{padding:20px;border-top:1px solid #dde6ec}.plots{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:18px}
+.plot svg{display:block;width:100%;font-size:12px;fill:#50647a}.plot{min-width:0}
+.scrub{display:flex;align-items:center;gap:14px;font-size:13px;color:#55677a}.scrub input{flex:1;accent-color:#17665f;cursor:pointer}
+.readings{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:14px}.readings div{background:#f4f7f9;padding:11px;border-radius:10px}.readings small{display:block;margin-top:5px}
+@media(max-width:900px){.plots{grid-template-columns:1fr}.readings{grid-template-columns:repeat(2,1fr)}.trends{padding:12px}}
+#agent{padding:18px 22px}#askForm{display:flex;gap:8px;margin:12px 0}#question{flex:1;min-width:0;font:inherit;padding:12px;border:1px solid #a8bcc8;border-radius:9px}
+#askForm button{background:#166862;color:white}#agent .shortcuts button{padding:7px 10px;background:#edf4f6;margin:2px}#response{white-space:pre-wrap;line-height:1.65;font-variant-numeric:tabular-nums}#response:not(:empty){padding:14px;margin-top:12px;background:#f3f7f9;border-radius:10px}
+</style><main>
+<header><div><h1>Draw tracker</h1><p>Powerball &amp; Idaho Pick 3 · Local MLX models · Mountain time</p></div>
+<nav aria-label="Accuracy data"><button id="live">Live accuracy</button><button id="test">Backtest</button></nav></header>
+<aside id="agent" style="background:white;border-radius:16px;margin-top:16px">
+<div class="line"><h2>Ask the draw assistant</h2><small id="engine">Llama 3.2 · Local draw archive</small></div>
+<form id="askForm"><input id="question" maxlength="350" required autocomplete="off" aria-label="Ask about your lottery models" placeholder="Compare Powerball predictions with the results on December 28, 2026"><button id="send">Ask</button></form>
+<div class="shortcuts"><button id="askPB">Powerball picks</button><button id="askDay">Idaho Day</button><button id="askNight">Idaho Night</button></div>
+<div id="response" role="status" aria-live="polite"></div>
+<p>Try “Compare Powerball on December 28, 2026” or ask by date (YYYY-MM-DD or MM/DD/YYYY). Historical backtests are labeled separately from saved live forecasts. <a href="http://127.0.0.1:18743/">Open local assistant</a> · <button id="clearAnswer">Clear</button> Forecasts have no proven advantage over chance.</p></aside>
+<p id="context"></p><div id="games"></div>
+<footer><p>Training times come from the saved model files. “Through” is the date of the last draw used for training. Fixed and dynamic blends combine the LSTM and Transformer without separate training.</p>
+<p>White accuracy counts matched white balls out of five. Red accuracy counts draws with a Powerball match. Digit accuracy counts correct positions out of three. Exact hits require all three in order.</p>
+<p>Refreshes every minute · <a id="modelLink" href="Models/">Model files</a> · <a href="Powerball.html">Powerball charts</a> · <a href="idaho/Idaho.html#s=Compare">Day vs Night</a></p></footer></main>
+<script>
+const data=__GAMES__,el=id=>document.getElementById(id);
+const colors=['#2862d9','#008575','#a642ac','#c65b06','#80472b'];
+function chart(g,i,mode,k){
+ const h=g.history[mode],n=h.length,pb=i===0,exact=!pb&&k===1;
+ const title=(pb?['White ball accuracy','Red Powerball accuracy']:['Digit accuracy','Exact matches'])[k];
+ const ref=exact?null:pb?(k?1/26:5/69):.1;
+ const peak=Math.max(...h.map(r=>Math.max(...r.values.map(v=>v[k]))));
+ const max=exact?Math.max(1,peak):Math.min(1,Math.ceil(Math.max(peak,ref*1.3)*10)/10);
+ const ticks=exact?Math.min(max,4):4;
+ const x=j=>n===1?276:57+438*j/(n-1),y=v=>174-154*v/max;
+ let svg='<svg viewBox="0 0 528 210" role="img" aria-label="'+g.game+' cumulative '+title+'">';
+ for(let j=0;j<=ticks;j++){
+   const value=exact?Math.round(max*j/ticks):max*j/ticks;
+   svg+='<path stroke="#e0e7ed" d="M57 '+y(value)+'H495"/><text x="48" y="'+(y(value)+4)+'" text-anchor="end">'+(exact?value:parseFloat((100*value).toFixed(1))+'%')+'</text>';
+ }
+ if(!exact)svg+='<path stroke="#596c7e" stroke-dasharray="4 4" d="M57 '+y(ref)+'H495"/>';
+ g.models.forEach((m,b)=>{
+   const points=h.map((r,j)=>x(j)+','+y(r.values[b][k])).join(' ');
+   svg+='<polyline points="'+points+'" fill="none" stroke="'+colors[b]+'" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="'+(['none','8 3','3 2','10 2 2 2','2 3'][b])+'"><title>'+m.name+'</title></polyline>';
+ });
+ for(const j of new Set(n>=4?[0,Math.floor(n/2),n-1]:[0,n-1])){
+   svg+='<text x="'+x(j)+'" y="198" text-anchor="'+(n===1?'middle':j===0?'start':j===n-1?'end':'middle')+'">'+h[j].draw+'</text>';
+ }
+ svg+='<g id="marker'+i+k+'"></g></svg>';
+ return '<div class="plot"><div class="line"><strong>'+title+'</strong><small>'+(exact?'Total hits':'┄ Chance '+(ref*100).toFixed(1)+'%')+'</small></div>'+svg+'</div>';
+}
+function trends(g,i,mode){
+ const h=g.history[mode];
+ if(!h.length)return '<div class="trends"><strong>Accuracy over time</strong><p>Waiting for the first scored forecast.</p></div>';
+ return '<div class="trends"><div class="line"><strong>Cumulative performance</strong><small id="asof'+i+'"></small></div><div class="plots">'+chart(g,i,mode,0)+chart(g,i,mode,1)+'</div><label class="scrub">Inspect draw<input aria-label="Inspect '+g.game+' draw" id="date'+i+'" type="range" min="0" max="'+(h.length-1)+'" value="'+(h.length-1)+'"></label><div class="readings" id="values'+i+'"></div></div>';
+}
+function inspect(g,i,mode,j){
+ const h=g.history[mode],r=h[j],x=h.length===1?276:57+438*j/(h.length-1);
+ el('asof'+i).textContent='Through '+r.draw+' · '+(j+1)+' of '+h.length+' draws';
+ for(const k of [0,1]){
+   const exact=i!==0&&k===1,ref=i===0?(k?1/26:5/69):.1;
+   const peak=Math.max(...h.map(row=>Math.max(...row.values.map(v=>v[k]))));
+   const max=exact?Math.max(1,peak):Math.min(1,Math.ceil(Math.max(peak,ref*1.3)*10)/10);
+   el('marker'+i+k).innerHTML='<path stroke="#94a3b8" d="M'+x+' 16V174"/>'+r.values.map((v,b)=>'<circle cx="'+x+'" cy="'+(174-154*v[k]/max)+'" r="3.5" stroke="white" fill="'+colors[b]+'"/>').join('');
+ }
+ const pct=v=>(100*v).toFixed(1)+'%';
+ el('values'+i).innerHTML=r.values.map(([a,b],m)=>'<div><strong><span class="dot" style="background:'+colors[m]+'"></span>'+g.models[m].name+'</strong><small>'+(i===0?'White '+pct(a)+' · Red '+pct(b):'Digits '+pct(a)+' · Exact '+b)+'</small></div>').join('');
+}
+
+function card(g,i,mode){
+ const pb=i===0,url=pb?'Powerball.html':'idaho/Idaho.html#s='+(i===1?'Day':'Night');
+ const rows=g.models.map((m,j)=>{
+ const pick=m.pick.map((v,k)=>'<b class="'+(!pb?'digit':k===5?'red':'')+'">'+v+'</b>').join('');
+ const trained=m.times.map(([t,d],k)=>(pb?(k?'Red · ':'White · '):'')+t).join('<br>');
+ return '<tr><td><span class="dot" style="background:'+colors[j]+'"></span>'+m.name+'</td><td><div class="picks">'+(pick||'—')+'</div></td><td>'+m[mode][0]+'</td><td>'+m[mode][1]+'</td><td class="time">'+(trained||'<span class="muted">Blend · no checkpoint</span>')+'</td><td>'+(m.times[0]?.[1]||'—')+'</td></tr>';
+ }).join('');
+ return '<section><div class="head line g'+i+'"><div><small>Latest published draw · '+g.day+'</small><h2>'+g.game+'</h2></div><div><small>Winning numbers</small><strong>'+g.result+'</strong></div><a href="'+url+'">Details ↗</a></div><div class="line meta"><strong>'+(g.target?'Predictions for '+g.target:'No pending forecast')+'</strong><small>'+(mode==='test'?'Historical holdout':'Live results')+' · '+g.counts[mode]+' scored draws</small></div><div class="wrap"><table><thead><tr><th>Model</th><th>Prediction</th>'+(pb?'<th>White accuracy</th><th>Red accuracy</th>':'<th>Digit accuracy</th><th>Exact hits</th>')+'<th>Last trained · MT</th><th>Through</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+trends(g,i,mode)+'</section>';
+}
+function render(){
+ const mode=['#live','#test'].includes(location.hash)?location.hash.slice(1):data.some(g=>g.counts.live)?'live':'test';
+ for(const m of ['live','test'])el(m).setAttribute('aria-pressed',m===mode);
+ el('context').textContent=mode==='test'?'Accuracy uses historical holdouts. Predictions and training times are current.':'Accuracy uses settled live forecasts only. A dash means no data yet.';
+ el('games').innerHTML=data.map((g,i)=>card(g,i,mode)).join('');
+ data.forEach((g,i)=>{
+   const n=g.history[mode].length;
+   if(!n)return;
+   const control=el('date'+i);
+   control.oninput=()=>inspect(g,i,mode,Number(control.value));
+   inspect(g,i,mode,n-1);
+ });
+}
+for(const m of ['live','test'])el(m).onclick=()=>{location.hash=m;render()};
+__ASK_JS__
+render();if(location.protocol==="http:")el("modelLink").hidden=true;
+el('clearAnswer').onclick=()=>{lastQuery={};el('response').textContent='';el('question').value=''};
+try{
+ const saved=JSON.parse(sessionStorage.getItem('drawAssistant'));
+ if(saved){
+   sessionStorage.removeItem('drawAssistant');
+   lastQuery=saved.query;lastRequest=saved;
+   el('response').textContent=saved.question+'\n\n'+answer(saved.question,saved.intent);
+ }
+}catch{}
+setInterval(()=>{
+ if(busy||el('question').value)return;
+ try{if(lastRequest&&el('response').textContent)sessionStorage.setItem('drawAssistant',JSON.stringify({...lastRequest,query:lastQuery}))}catch{}
+ location.reload();
+},60000);
+</script></html>

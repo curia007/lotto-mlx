@@ -1,0 +1,6 @@
+draw,model,created,trained_through,white,red,status,actual_white,actual_red,white_matches,red_hit,all_six,white_brier,red_brier
+2026-12-30,lstm,2026-12-30T17:59:38.860516-05:00,2026-12-28,14 45 56 61 63,21,pending,,,,,,,
+2026-12-30,transformer,2026-12-30T17:59:38.860516-05:00,2026-12-28,21 27 32 59 68,20,pending,,,,,,,
+2026-12-30,ensemble,2026-12-30T17:59:38.860516-05:00,2026-12-28,3 23 39 53 69,6,pending,,,,,,,
+2026-12-30,dynamic,2026-12-30T17:59:38.860516-05:00,2026-12-28,16 19 30 33 40,2,pending,,,,,,,
+2026-12-30,mlp,2026-12-30T17:58:46.552116-05:00,2026-12-28,9 15 18 24 36,9,pending,,,,,,,

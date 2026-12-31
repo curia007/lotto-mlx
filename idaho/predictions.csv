@@ -1,0 +1,6 @@
+Date,Session,Model,Pick,Actual,PositionMatches,Exact,Brier
+2026-12-30,Night,LSTM,861,,,,
+2026-12-30,Night,Transformer,825,,,,
+2026-12-30,Night,50/50,891,,,,
+2026-12-30,Night,Dynamic,895,,,,
+2026-12-30,Night,MLP,462,,,,

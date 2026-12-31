@@ -1,0 +1,122 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Idaho Pick 3 · Model tracker</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f8;color:#15263e;font:15px -apple-system,BlinkMacSystemFont,Arial,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1140px;margin:auto;padding:32px 24px}header,.row,.balls,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.row{justify-content:space-between}
+h1,h2,p{margin:0}h1{letter-spacing:-1px;font-size:29px}h2{font-size:19px;letter-spacing:-.4px}
+small,p,th{font-size:13px;color:#52667c;font-weight:500}section,article{border-radius:19px;background:white;padding:24px;border:1px solid #dde4ed}
+.grid{display:grid;grid-template-columns:1.16fr 1fr;gap:16px;margin:24px 0 16px}
+.dark{background:#102942;color:white;border:0;display:flex;flex-direction:column;justify-content:space-between;gap:16px}.dark p,.dark small{color:#c0d5e7}
+.ball{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;font-weight:700;background:linear-gradient(145deg,#fff,#e6edf6);border:1px solid #d4dfea;color:#142e48}
+.ball:last-child{background:linear-gradient(145deg,#fc5761,#bc163a);color:white;border:0;margin-left:4px}
+.dark .ball{width:47px;height:47px;font-size:18px}.model{margin-top:18px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+b:before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:#2862d9;margin-right:7px}b.transformer:before{background:#008575}
+button,select{border:1px solid #d9e2ea;background:white;color:#253d59;font:inherit;font-size:13px;padding:9px 12px;border-radius:9px;cursor:pointer}
+button[aria-pressed=true]{background:#193a59;color:white}section{margin-bottom:16px}p{margin-top:8px;line-height:1.5}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:24px}svg{width:100%;display:block}svg text{font:11px Arial;fill:#53677c}
+table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left;margin-top:10px}td,th{padding:12px 10px;border-bottom:1px solid #edf1f6}td:last-child{color:#bb1d40;font-weight:bold}.scroll{overflow:auto;max-height:350px}
+@media(max-width:940px){.grid,.charts{grid-template-columns:1fr}.dark .ball,.ball{width:34px;height:34px;font-size:14px}.balls{gap:5px}main{padding:16px 10px}section,article{padding:16px}}
+b.dynamic:before{background:#c65b06}b.ensemble:before{background:#a642ac}
+.ball,.ball:last-child{background:#e7f4f2;color:#123b40;border-radius:10px;border:1px solid #b8d6d3;margin:0}
+.dark .ball{background:#fff}.dark{background:#113b42}h3{font-size:15px}td:last-child{color:inherit}b:before{background:var(--c)}
+button[aria-pressed=true]{background:#113b42}.charts{margin-top:12px}a{color:#126860}
+#side th,#side td{padding:12px 5px;font-size:13px}#side td:last-child{font-weight:700}
+#compareView{margin-top:22px}#compareView .charts{margin-top:0;grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:830px){#compareView .charts{grid-template-columns:1fr}}
+</style><main>
+<header><h1>Idaho Pick 3 <span style="font-weight:400;color:#597484">/ Model tracker</span></h1>
+<nav><button id="Day">Day · 1:59 PM</button><button id="Night">Night · 7:59 PM</button><button id="Compare">Day vs Night</button></nav></header>
+<p>Mountain time · Ordered digits · Local dashboard refreshes every minute</p><p>Five distinct picks per session. MLP is a trained neural network using the last 16 draws. Duplicate picks move to the next available combination. Hit counts use these picks. Brier scores use the original probabilities.</p>
+<div id="compareView" hidden>
+<section><div class="row"><h2>Day vs Night</h2><div id="sharedControls"><nav><button id="ctest">Historical backtest</button><button id="clive">Live results</button></nav></div></div>
+<p id="compareNote"></p><div id="side"></div></section>
+<section id="trends"></section>
+<section><h2>Dynamic weights by position</h2><p>Pending draws contribute weights only. The dashed midpoint marks the fixed 50/50 split.</p>
+<nav style="margin:14px 0"><b style="--c:#2862d9">LSTM</b><b style="--c:#008575">Transformer</b></nav><div id="mix"></div></section>
+</div><div id="single"><div class="grid"><article id="forecast"></article><article class="dark" id="result"></article></div>
+<section><div class="row"><h2>Accuracy by draw</h2><nav><button id="test">Historical backtest</button><button id="live">Live results</button></nav></div>
+<p id="summary"></p><nav id="key" style="margin-top:18px"></nav>
+<div id="metrics" class="charts"></div><div class="scroll" id="scores"></div></section>
+<section><h2>Dynamic weights by digit</h2><p>Blue shows LSTM and green shows Transformer. The dashed midpoint marks the fixed blend. Includes pending forecasts in live view.</p>
+<div class="charts" id="weights"></div></section>
+<section><h2>Live forecast history</h2><div class="scroll" id="ledger"></div></section>
+<section><h2>Recent results</h2><div class="scroll" id="recent"></div></section>
+</div><p><a href="https://www.idaholottery.com/drawgame/history/pick-3">Idaho Lottery results</a> · A specific three-digit sequence has a 1 in 1,000 chance in a fair draw. Research forecasts have no proven advantage.</p>
+</main><script>
+const data=__DATA__,names=['LSTM','Transformer','50/50','Dynamic','MLP'],colors=['#2862d9','#008575','#a642ac','#c65b06','#80472b'];
+const el=id=>document.getElementById(id),label=i=>'<b style="--c:'+colors[i]+'">'+names[i]+'</b>',
+digits=v=>'<div class="balls">'+[...v].map(x=>'<span class="ball">'+x+'</span>').join('')+'</div>',
+table=(headers,rows)=>'<table><thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>',
+percent=v=>(100*v).toFixed(1)+'%',avg=a=>a.reduce((s,v)=>s+v,0)/a.length;
+const state=new URLSearchParams(location.hash.slice(1));
+let session=['Day','Night'].includes(state.get('s'))?state.get('s'):'Compare',view=state.get('v');
+function plot(title,rows,values,ref,fmt,weights=false,dates=rows.map(r=>r.draw),top=null){
+ const n=rows.length,all=[ref,...values.flat()],lo=top!==null?0:Math.max(0,Math.min(...all)-.002),hi=top!==null?top:Math.max(...all)+.002;
+ const axis=i=>dates.length===1?255:65+i*380/(dates.length-1),positions=new Map(dates.map((d,i)=>[d,axis(i)])),x=i=>positions.get(rows[i].draw),y=v=>150-135*(v-lo)/(hi-lo);
+ let html='<div><h3>'+title+'</h3><svg viewBox="0 0 480 184" role="img" aria-label="'+title+'">';
+ const ticks=ref===null?Math.min(hi,4):4;for(let i=0;i<=ticks;i++){let v=lo+(hi-lo)*i/ticks;if(ref===null)v=Math.round(v);html+='<path stroke="#dfe7ed" d="M65 '+y(v)+'h380"/><text x="58" y="'+(y(v)+4)+'" text-anchor="end">'+fmt(v)+'</text>'}
+ if(ref!==null)html+='<path stroke="#627789" stroke-dasharray="4 4" d="M65 '+y(ref)+'h380"/>';
+ values.forEach((a,j)=>{html+='<polyline fill="none" stroke="'+colors[j]+'" stroke-width="2.3" stroke-dasharray="'+(j===3?'5 3':'none')+'" points="'+a.map((v,i)=>x(i)+','+y(v)).join(' ')+'"/><circle cx="'+x(n-1)+'" cy="'+y(a.at(-1))+'" r="3" fill="'+colors[j]+'"/>'});
+ for(const i of new Set([0,dates.length-1]))html+='<text x="'+axis(i)+'" y="173" text-anchor="'+(dates.length===1?'middle':i?'end':'start')+'">'+dates[i]+'</text>';
+ rows.forEach((r,i)=>{const w=380/Math.max(1,dates.length-1);html+='<rect x="'+(x(i)-w/2)+'" width="'+w+'" height="155" fill="transparent"><title>'+r.draw+' · '+values.map((a,j)=>names[j]+' '+fmt(a[i])).join(' · ')+'</title></rect>'});
+ return html+'</svg>'+(weights?'<p>Last draw weights · '+values.map((a,j)=>names[j]+' '+fmt(a.at(-1))).join(' / ')+'</p>':'')+'</div>';
+}
+function compare(){
+ const sessions=['Day','Night'];
+ const mode=view|| (sessions.some(s=>data[s].live.some(r=>r.actual))?'live':'test');
+ const groups=sessions.map(s=>{
+   const history=data[s][mode],rows=history.filter(r=>r.actual);
+   function running(exact){
+     return names.map((_,i)=>{
+       let total=0;
+       return rows.map((r,j)=>{
+         total+=exact?Number(r.hits[i]===3):r.hits[i];
+         return exact?total:total/(3*(j+1));
+       });
+     });
+   }
+   return {s,history,rows,accuracy:running(false),exact:running(true)};
+ });
+ for(const id of ['Day','Night','Compare','ctest','clive'])el(id).setAttribute('aria-pressed',id==='Compare'||id==='c'+mode);
+ el('compareNote').textContent=(mode==='test'?'Historical holdout':'Live results')+' · '+groups.map(g=>g.s+' '+g.rows.length+' scored, '+(g.history.length-g.rows.length)+' pending').join(' · ');
+ const dates=[...new Set(groups.flatMap(g=>g.history.map(r=>r.draw)))].sort();
+ const peak=key=>Math.max(0,...groups.flatMap(g=>g[key].flat()));
+ const headings=['Model','Digit 1','Digit 2','Digit 3','Overall','Exact'];
+ function pair(fn){return '<div class="charts">'+groups.map(g=>'<div style="min-width:0">'+fn(g)+'</div>').join('')+'</div>'}
+ function empty(g){return '<h3>'+g.s+'</h3><p>Waiting for a scored '+g.s+' forecast.</p>'}
+ el('side').innerHTML=pair(g=>g.rows.length?'<h3>'+g.s+' · '+g.rows.length+' draws</h3><div class="scroll">'+table(headings,names.map((_,i)=>[
+ label(i),...[0,1,2].map(k=>percent(avg(g.rows.map(r=>Number(r.picks[i][k]===r.actual[k]))))),
+ percent(g.accuracy[i].at(-1)),g.exact[i].at(-1)+' / '+g.rows.length]))+'</div>':empty(g));
+ el('trends').innerHTML='<h2>Cumulative digit accuracy</h2><p>Correct digits in the right position. The dashed line marks 10% chance accuracy.</p><nav style="margin-top:14px">'+names.map((_,i)=>label(i)).join('')+'</nav>'+
+ pair(g=>g.rows.length?plot(g.s,g.rows,g.accuracy,.1,percent,false,dates,Math.max(.2,Math.ceil(peak('accuracy')*10)/10)):empty(g))+
+ '<h2 style="margin-top:22px">Cumulative exact matches</h2><p>All three digits must match in order. Hover over a date to see overlapping scores.</p>'+
+ pair(g=>g.rows.length?plot(g.s,g.rows,g.exact,null,String,false,dates,Math.max(1,peak('exact'))):empty(g));
+ el('mix').innerHTML=['First','Second','Third'].map((title,k)=>pair(g=>{
+   if(!g.history.length)return '<h3>'+g.s+' · '+title+' digit</h3><p>No recorded weights yet.</p>';
+   const a=g.history.map(r=>r.weights[k]);
+   return plot(g.s+' · '+title+' digit',g.history,[a,a.map(v=>1-v)],.5,percent,true,dates,1);
+ })).join('');
+}
+
+function draw(){
+ el('single').hidden=session==='Compare';
+ el('compareView').hidden=session!=='Compare';
+ el('Compare').setAttribute('aria-pressed',session==='Compare');
+ if(session==='Compare')return compare();
+
+ const d=data[session],pending=d.live.find(r=>!r.actual),mode=view|| (d.live.some(r=>r.actual)?'live':'test'),history=d[mode],rows=history.filter(r=>r.actual);
+ for(const id of ['Day','Night','live','test'])el(id).setAttribute('aria-pressed',id===session||id===mode);
+ el('forecast').innerHTML='<h2>'+session+' predictions</h2>'+(pending?'<p>'+pending.draw+' · Awaiting results</p>'+names.map((_,i)=>'<div class="model">'+label(i)+digits(pending.picks[i])+'</div>').join(''):'<p>No eligible upcoming forecast. Waiting for updated results.</p>');
+ el('result').innerHTML='<h2>Latest published '+session+' result</h2>'+digits(d.results[0][1])+'<p>'+d.results[0][0]+' · Idaho Lottery</p>';
+ el('summary').textContent=(mode==='test'?'Historical holdout':'Live forecasts')+' · '+rows.length+' scored draws · Dashed lines show uniform chance. Lower Brier is better.';
+ el('key').innerHTML=names.map((_,i)=>label(i)).join('');
+ function cumulative(key,scale){return names.map((_,i)=>{let total=0;return rows.map((r,j)=>(total+=r[key][i]/scale)/(j+1))})}
+ el('metrics').innerHTML=rows.length?plot('Cumulative position accuracy',rows,cumulative('hits',3),.1,percent)+plot('Mean Brier per digit class',rows,cumulative('brier',1),.09,x=>x.toFixed(4)):'<p>Waiting for the first scored draw.</p>';
+ el('scores').innerHTML=rows.length?table(['Model','Exact hits','Position accuracy','Brier','Brier minus 50/50'],names.map((_,i)=>[label(i),rows.filter(r=>r.hits[i]===3).length+' / '+rows.length,percent(avg(rows.map(r=>r.hits[i]/3))),avg(rows.map(r=>r.brier[i])).toFixed(6),avg(rows.map(r=>r.brier[i]-r.brier[2])).toFixed(6)])):'';
+ el('weights').innerHTML=history.length?['First digit','Second digit','Third digit'].map((name,i)=>plot(name,history,[history.map(r=>r.weights[i]),history.map(r=>1-r.weights[i])],.5,percent,true)).join(''):'<p>No live weights yet.</p>';
+ el('ledger').innerHTML=d.live.length?table(['Draw',...names,'Actual'],d.live.slice().reverse().map(r=>[r.draw,...r.picks,r.actual||'Pending'])):'<p>No live forecasts yet.</p>';
+ el('recent').innerHTML=table(['Draw','Winning digits'],d.results);
+}
+for(const id of ['Day','Night','Compare','live','test','ctest','clive'])el(id).onclick=()=>{if(['Day','Night','Compare'].includes(id))session=id;else view=id.replace(/^c/,'');location.hash='s='+session+'&v='+(view||'');draw()};
+draw();setTimeout(()=>location.reload(),60000);
+</script></html>

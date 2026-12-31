@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Powerball · Model tracker</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f8;color:#15263e;font:15px -apple-system,BlinkMacSystemFont,Arial,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1140px;margin:auto;padding:32px 24px}header,.row,.balls,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.row{justify-content:space-between}
+h1,h2,p{margin:0}h1{letter-spacing:-1px;font-size:29px}h2{font-size:19px;letter-spacing:-.4px}
+small,p,th{font-size:13px;color:#52667c;font-weight:500}section,article{border-radius:19px;background:white;padding:24px;border:1px solid #dde4ed}
+.grid{display:grid;grid-template-columns:1.16fr 1fr;gap:16px;margin:24px 0 16px}
+.dark{background:#102942;color:white;border:0;display:flex;flex-direction:column;justify-content:space-between;gap:16px}.dark p,.dark small{color:#c0d5e7}
+.ball{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;font-weight:700;background:linear-gradient(145deg,#fff,#e6edf6);border:1px solid #d4dfea;color:#142e48}
+.ball:last-child{background:linear-gradient(145deg,#fc5761,#bc163a);color:white;border:0;margin-left:4px}
+.dark .ball{width:47px;height:47px;font-size:18px}.model{margin-top:18px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+b:before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:#2862d9;margin-right:7px}b.transformer:before{background:#008575}
+button,select{border:1px solid #d9e2ea;background:white;color:#253d59;font:inherit;font-size:13px;padding:9px 12px;border-radius:9px;cursor:pointer}
+button[aria-pressed=true]{background:#193a59;color:white}section{margin-bottom:16px}p{margin-top:8px;line-height:1.5}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:24px}svg{width:100%;display:block}svg text{font:11px Arial;fill:#53677c}
+table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left;margin-top:10px}td,th{padding:12px 10px;border-bottom:1px solid #edf1f6}td:last-child{color:#bb1d40;font-weight:bold}.scroll{overflow:auto;max-height:350px}
+@media(max-width:940px){.grid,.charts{grid-template-columns:1fr}.dark .ball,.ball{width:34px;height:34px;font-size:14px}.balls{gap:5px}main{padding:16px 10px}section,article{padding:16px}}
+b.mlp:before{background:#80472b}b.dynamic:before{background:#c65b06}b.ensemble:before{background:#a642ac}
+</style>
+<main>
+<header><h1>Powerball <span style="font-weight:400;color:#63778a">/ Model tracker</span></h1><small>Local data · Refreshes every minute</small></header>
+<div class="grid"><article id="next"></article><article class="dark" id="actual"></article></div>
+<section><h2>Current dynamic weights</h2><div class="charts" id="weights"></div></section><section><div class="row"><h2>Model accuracy</h2><nav><button id="live">Live results</button><button id="test">Historical backtest</button><select id="metric" aria-label="Metric"><option value="hit">Match rates</option><option value="brier">Brier scores</option></select></nav></div>
+<p id="note"></p><nav style="margin-top:16px"><b>LSTM</b><b class="transformer">Transformer</b><b class="ensemble">50/50</b><b class="dynamic">Dynamic</b><b class="mlp">MLP</b><small>┄ Uniform chance</small></nav>
+<h2 style="margin-top:24px">Dynamic weights by draw</h2>
+<p id="weightNote"></p><div class="charts" id="historyWeights"></div>
+<h2 style="margin-top:28px">Cumulative accuracy</h2>
+<div class="charts" id="plots"></div><div id="comparison" class="scroll"></div></section>
+<section><h2>Live forecast history</h2><div class="scroll" id="ledger"></div></section>
+<section><h2>Recent winning numbers</h2><div class="scroll" id="past"></div></section>
+<p>Dynamic weights use up to 20 prior scored forecasts, seeded with historical backtest results. The five tickets cover 25 different white balls. Each model gets five, assigned jointly to maximize the sum of model probabilities. Red Powerballs are distinct too. Each duplicate moves to the highest-ranked unreserved red number in display order. Brier scores use the original probabilities. A fair draw gives every combination the same chance.</p>
+</main>
+<script>
+const data=__PAYLOAD__, el=id=>document.getElementById(id), names=['lstm','transformer','ensemble','dynamic','mlp'],
+label=n=>'<b class="'+n+'">'+(n==='lstm'?'LSTM':n==='ensemble'?'50/50':n==='dynamic'?'Dynamic':n==='mlp'?'MLP':'Transformer')+'</b>',
+date=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}),
+balls=a=>'<div class="balls">'+a.map(x=>'<span class="ball">'+x+'</span>').join('')+'</div>',
+table=(heads,rows)=>'<table><thead><tr>'+heads.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+el('weights').innerHTML=['white','red'].map(c=>{
+ const w=data.weights[c]*100;
+ return '<div><strong>'+(c==='white'?'White balls':'Red Powerball')+'</strong><div style="margin:10px 0;height:9px;border-radius:8px;background:linear-gradient(to right,#2862d9 '+w+'%,#008575 '+w+'%)"></div><div class="row">'+label('lstm')+' '+w.toFixed(1)+'% '+label('transformer')+' '+(100-w).toFixed(1)+'%</div></div>'
+}).join('');
+let [day,...nums]=data.draws.at(-1);
+el('actual').innerHTML='<div><h2>Latest winning numbers</h2><p>'+date(day)+'</p></div>'+balls(nums)+'<small>New York State Open Data · Red ball shown last</small>';
+el('next').innerHTML='<h2>Next draw predictions</h2><p>'+(data.pending.length?date(data.pending[0].draw)+' · Awaiting results':'Waiting for a future forecast')+'</p>'+data.pending.map(r=>'<div class="model">'+label(r.model)+balls([...r.white.split(' '),r.red])+'</div>').join('');
+el('ledger').innerHTML=table(['Draw','Model','Forecast + red','Actual + red','White hits','Red hit'],[...data.live,...data.pending].reverse().map(r=>[date(r.draw),label(r.model),r.white+' + '+r.red,r.actual_white?r.actual_white+' + '+r.actual_red:'Pending',r.actual_white?r.white_matches+'/5':'—',r.red_hit===''?'—':+r.red_hit?'Yes':'No']));
+el('past').innerHTML=table(['Draw','White balls','Powerball'],data.draws.slice().reverse().map(([d,...a])=>[date(d),a.slice(0,5).join('  ·  '),a[5]]));
+function chart(rows,white,brier,weights=false){
+ const key=brier?(white?'white_brier':'red_brier'):(white?'white_matches':'red_hit'),base=white?5/69:1/26,ref=brier?base*(1-base):base;
+ const series=weights?['lstm','transformer'].map((_,j)=>rows.map(r=>{
+ const w=r.weights[white?'white':'red'];
+ return {d:r.draw,v:j?1-w:w}
+ })):names.map(n=>{let sum=0;return rows.filter(r=>r.model===n).map((r,i)=>({d:r.draw,v:(sum+=Number(r[key])/(white&&!brier?5:1))/(i+1)}))});
+ const count=series[0].length,values=[ref,...series.flat().map(r=>r.v)],lo=weights?0:brier?Math.min(...values)*.999:0,hi=weights?1:Math.max(...values)*1.12+.00001;
+ const x=i=>count===1?262:62+400*i/(count-1),y=v=>16+140*(hi-v)/(hi-lo),fmt=v=>brier?v.toFixed(5):(v*100).toFixed(1)+'%';
+ let s='<div><strong>'+(white?'White balls':'Red Powerball')+'</strong><svg viewBox="0 0 480 190" role="img" aria-label="'+(weights?'Dynamic weights for '+(white?'white balls':'Powerball'):'Cumulative '+key)+'">';
+ for(let i=0;i<5;i++){let v=lo+(hi-lo)*i/4;s+='<path stroke="#e3e9ef" d="M62 '+y(v)+'h400"/><text x="54" text-anchor="end" y="'+(y(v)+4)+'">'+fmt(v)+'</text>'}
+ s+='<path stroke="#6d7d90" stroke-dasharray="5 4" d="M62 '+y(weights ? 0.5 : ref)+'h400"/>';
+ series.forEach((a,j)=>{let color=['#2862d9','#008575','#a642ac','#c65b06','#80472b'][j];s+='<polyline fill="none" stroke="'+color+'" stroke-dasharray="'+((j===3||weights&&j===1)?'6 3':'none')+'" stroke-width="2.4"  points="'+a.map((r,i)=>x(i)+','+y(r.v)).join(' ')+'"/>';
+ a.forEach((r,i)=>s+='<circle fill="'+color+'" cx="'+x(i)+'" cy="'+y(r.v)+'" r="'+(i===count-1?4:2)+'"><title>'+date(r.d)+' '+names[j]+' '+fmt(r.v)+'</title></circle>')});
+ for(let i of new Set([0,count-1]))s+='<text x="'+x(i)+'" y="180" text-anchor="'+(count===1?'middle':i?'end':'start')+'">'+date(series[0][i].d)+'</text>';
+ if(weights)series[0].forEach((r,i)=>{
+ const width=count===1?60:400/(count-1);
+ s+='<rect x="'+(x(i)-width/2)+'" y="10" width="'+width+'" height="150" fill="transparent"><title>'+date(r.d)+' · LSTM '+fmt(r.v)+' · Transformer '+fmt(1-r.v)+'</title></rect>';
+ });
+ return s+'</svg><div class="row">'+series.map((a,j)=>'<span>'+label(names[j])+' '+fmt(a.at(-1).v)+'</span>').join('')+'</div></div>';
+}
+let mode=data.live.length?'live':'test';
+const state=new URLSearchParams(location.hash.slice(1));
+if(state.get('mode')==='live'||state.get('mode')==='test')mode=state.get('mode');
+if(state.get('metric')==='brier')el('metric').value='brier';
+function draw(){
+ const rows=data[mode],b=el('metric').value==='brier';
+ for(let m of ['live','test'])el(m).setAttribute('aria-pressed',m===mode);
+ el('note').textContent=(mode==='test'?'Historical backtest only · '+new Set(data.live.map(r=>r.draw)).size+' live draws scored. ':'Live results only. ')+new Set(rows.map(r=>r.draw)).size+' draws · '+(b?'Cumulative mean squared probability error. Lower is better.':'Cumulative share of selected balls matched. Higher is better.');
+ const history=[...rows,...(mode==='live'?data.pending:[])].filter(r=>r.model==='dynamic'&&r.weights);
+ const pending=history.at(-1)?.status==='pending';
+ el('weightNote').textContent=(mode==='test'?'Reconstructed before each historical draw. ':'Saved at forecast time. ')+
+ 'The dashed midpoint marks the fixed 50/50 blend. Hover for both weights.'+(pending?' The final point is pending and excluded from accuracy.':'');
+ el('historyWeights').innerHTML=history.length?chart(history,true,false,true)+chart(history,false,false,true):'<p>No weights recorded yet.</p>';
+ const mean=(n,k)=>{const a=rows.filter(r=>r.model===n);return a.reduce((sum,r)=>sum+Number(r[k]),0)/a.length};
+ el('comparison').innerHTML=rows.length?table(['Metric','50/50','Dynamic','Dynamic − 50/50'],['white_matches','red_hit','white_brier','red_brier'].map((k,i)=>{
+ const a=mean('ensemble',k),d=mean('dynamic',k),fmt=v=>i===1?(100*v).toFixed(2)+'%':v.toFixed(i===0?3:7);
+ return [['White matches per draw ↑','Red hit rate ↑','White Brier ↓','Red Brier ↓'][i],fmt(a),fmt(d),(d>a?'+':'')+(i===1?((d-a)*100).toFixed(2)+' pp':fmt(d-a))]
+ })):'';
+ el('plots').innerHTML=rows.length?chart(rows,true,b)+chart(rows,false,b):'<p>Waiting for the first forecast to be scored.</p>';
+}
+for(let m of ['live','test'])el(m).onclick=()=>{mode=m;state.set('mode',m);location.hash=state;draw()};
+el('metric').onchange=()=>{state.set('metric',el('metric').value);location.hash=state;draw()};draw();
+setTimeout(()=>location.reload(),60000);
+</script></html>

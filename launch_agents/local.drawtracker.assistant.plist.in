@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>Label</key>
+	<string>local.drawtracker.assistant</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>__PROJECT__/.venv/bin/python</string>
+		<string>-u</string>
+		<string>-m</string>
+		<string>research.language_agent</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>__PROJECT__/updates/assistant.log</string>
+	<key>StandardOutPath</key>
+	<string>__PROJECT__/updates/assistant.log</string>
+	<key>WorkingDirectory</key>
+	<string>__PROJECT__</string>
+</dict>
+</plist>

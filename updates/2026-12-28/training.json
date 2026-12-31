@@ -1,0 +1,8 @@
+{
+  "last_draw": "2026-12-28",
+  "rows": 1452,
+  "window": 16,
+  "epochs": 5,
+  "seed": 42,
+  "source": "https://data.ny.gov/resource/d6yy-54nr.csv?$limit=5000"
+}

@@ -1,0 +1,29 @@
+{
+  "model_type": "lotto_mlx",
+  "architectures": [
+    "LottoMLX"
+  ],
+  "window": 16,
+  "through": {
+    "powerball": "2026-12-28",
+    "day": "2026-12-29",
+    "night": "2026-12-29"
+  },
+  "weights": {
+    "powerball": {
+      "white": 0.2,
+      "red": 0.8
+    },
+    "day": [
+      0.2,
+      0.24497577746849497,
+      0.3567801599756416
+    ],
+    "night": [
+      0.2668843977681009,
+      0.27309634766186885,
+      0.2
+    ]
+  },
+  "format_version": 1
+}
